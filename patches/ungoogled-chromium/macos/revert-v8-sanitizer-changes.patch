@@ -1,6 +1,6 @@
 --- a/v8/BUILD.gn
 +++ b/v8/BUILD.gn
-@@ -2046,6 +2046,32 @@ config("always_turbofanimize") {
+@@ -2072,6 +2072,32 @@ config("always_turbofanimize") {
    }
  }
  
@@ -35,7 +35,7 @@
  #
 --- a/v8/gni/v8.gni
 +++ b/v8/gni/v8.gni
-@@ -401,6 +401,7 @@ v8_add_configs = [
+@@ -408,6 +408,7 @@ v8_add_configs = [
    v8_path_prefix + ":features",
    v8_path_prefix + ":toolchain",
    v8_path_prefix + ":strict_warnings",
