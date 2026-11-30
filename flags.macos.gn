@@ -1,3 +1,6 @@
+# Chromium 158 no longer lists std's backtrace dependencies, but the official
+# Rust nightly std still needs them.
+added_rust_stdlib_libs=["addr2line", "adler2", "gimli", "miniz_oxide"]
 blink_symbol_level=0
 chrome_pgo_phase=2
 enable_iterator_debugging=false
