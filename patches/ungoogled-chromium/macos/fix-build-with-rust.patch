@@ -25,7 +25,7 @@
    # Rust targets to be rebuilt, which allows you to update your toolchain and
    # not break incremental builds.
 -  rustc_version = ""
-+  rustc_version = "rustc11010nightly4ebd2582520261015"
++  rustc_version = "rustc11010nightly92b5b8c8720261029"
  
    # Whether artifacts produced by the Rust compiler can participate in ThinLTO.
    #
