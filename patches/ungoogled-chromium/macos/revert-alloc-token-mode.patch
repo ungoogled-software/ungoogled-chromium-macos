@@ -1,0 +1,14 @@
+# Revert the alloc-token mode flag, which LLVM 23 does not know
+# https://chromium-review.googlesource.com/c/chromium/src/+/8603136
+
+--- a/build/config/sanitizers/BUILD.gn
++++ b/build/config/sanitizers/BUILD.gn
+@@ -773,8 +773,6 @@ config("alloc_token") {
+   if (use_alloc_token) {
+     cflags = [
+       "-fsanitize=alloc-token",
+-      "-Xclang",
+-      "-falloc-token-mode=typefunchashpointersplit",
+     ]
+     if (is_linux || is_chromeos) {
+       ldflags = [

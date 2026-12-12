@@ -3,6 +3,9 @@
 added_rust_stdlib_libs=["addr2line", "adler2", "gimli", "miniz_oxide"]
 blink_symbol_level=0
 chrome_pgo_phase=2
+# CDP attribution is on by default on macOS only, and its sources are not
+# built without Safe Browsing.
+enterprise_cdp_attribution=false
 enable_iterator_debugging=false
 enable_mse_mpeg2ts_stream_parser=true
 enable_rust=true
