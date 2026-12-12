@@ -101,7 +101,8 @@ fi
 rm -rf third_party/devtools-frontend/src/node_modules/esbuild
 ln -s "$_esbuild_module" third_party/devtools-frontend/src/node_modules/esbuild
 
-./tools/gn/bootstrap/bootstrap.py -o out/Default/gn --skip-generate-buildfiles
+# Without CXX, GN fetches its own pinned clang through cipd
+CXX=clang++ ./tools/gn/bootstrap/bootstrap.py -o out/Default/gn --skip-generate-buildfiles
 ./tools/rust/build_bindgen.py --skip-test
 "$_root_dir/build_crubit.sh"
 
