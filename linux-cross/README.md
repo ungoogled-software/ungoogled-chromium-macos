@@ -11,11 +11,11 @@ A Linux build is for checking that patches apply, that the code compiles, and th
 browser runs. It is not for releases, which are still built, signed and notarized by CI
 on macOS.
 
-The build has been tested for arm64 with 160.0.8195.44 on CachyOS (Arch Linux), and
-the resulting app runs on an Apple Silicon Mac. The update to 160.0.8195.44 was
-prepared and test-built this way. Chromium does not officially support building for
-macOS on Linux[^1], but its build files contain what is needed, and nothing here
-patches the build system.
+The build has been tested for arm64 with 160.0.8195.44 on CachyOS (Arch Linux), Fedora
+45 and Rocky Linux 10, and the app built on CachyOS was run on an Apple Silicon Mac.
+The update to 160.0.8195.44 was prepared and test-built this way. Chromium does not
+officially support building for macOS on Linux[^1], but its build files contain what
+is needed, and nothing here patches the build system.
 
 The scripts are written in Python and use only the standard library.
 
@@ -59,12 +59,31 @@ Pruning, patches, domain substitution and the GN flags are the same as in `build
 
 ## Steps
 
-1. **Install the packages.** On Arch Linux, the command is:
+1. **Install the packages.** The build needs the usual build tools, and the headers
+   of a few system libraries for the helper programs that run on Linux during the
+   build.
+
+    On Arch Linux, the command is:
 
     ```sh
-    sudo pacman -S --needed base-devel git python ninja go nodejs npm quilt rsync zstd xz pigz cmake autoconf automake bison flex gperf unzip lld tmux
+    sudo pacman -S --needed base-devel git python ninja go nodejs npm quilt rsync zstd xz pigz cmake autoconf automake bison flex gperf unzip lld tmux glib2 nss dbus libxkbcommon expat krb5 util-linux-libs libxcb libatomic
     ```
 
+    On Fedora, the command is:
+
+    ```sh
+    sudo dnf install git python3 ninja-build golang nodejs npm quilt rsync zstd xz pigz cmake autoconf automake bison flex gperf unzip lld tmux gcc gcc-c++ make patch diffutils file which pkgconf-pkg-config libstdc++-static libatomic glib2-devel nss-devel dbus-devel libxkbcommon-devel expat-devel krb5-devel libuuid-devel libxcb-devel zlib-devel libzstd-devel
+    ```
+
+    On Rocky Linux 10, some of these packages are in EPEL and CRB, which must be
+    enabled first. The rest is the same command as on Fedora.
+
+    ```sh
+    sudo dnf install epel-release
+    sudo dnf config-manager --set-enabled crb
+    ```
+
+    The section "Notes on distributions" below lists what else differs between them.
     Other distributions need the same tools, but have not been tested.
 
 2. **Install the helper tools.** This needs no root, and everything goes to
@@ -120,15 +139,17 @@ Pruning, patches, domain substitution and the GN flags are the same as in `build
 
 `./build_linux.py --help` lists all options and their environment variables.
 
-The following time was measured with 160.0.8195.44 on a Ryzen 7 PRO 4750U (8 cores,
-14 GB RAM plus 15 GB swap), for arm64 with `--fast` and `-j8`. It covers the whole
-command, from the source download to the tarball:
+The following times were measured with 160.0.8195.44 on a Ryzen 7 PRO 4750U (8 cores,
+14 GB RAM plus 15 GB swap), for arm64 with `--fast` and `-j8`. Each time covers the
+whole command, from the source download to the tarball:
 
 | System | Time | Tarball |
 | --- | --- | --- |
 | CachyOS | 8 h 38 min | 171 MB |
+| Fedora 45 | 9 h 04 min | 170 MB |
+| Rocky Linux 10 | 8 h 43 min | 170 MB |
 
-The build ran all 69,360 steps in one pass, without a failure. The build tree took
+Each build ran all 69,360 steps in one pass, without a failure. The build tree took
 37 GB and the download cache 5 GB, so about 50 GB of free disk space are needed. A
 build with the release flags needs more time, memory and disk space.
 
@@ -164,6 +185,52 @@ In two cases the build starts from the beginning:
   `build/src/out` should be deleted before running the `configure`, `build` and
   `package` stages, because `ninja` may not notice a replaced compiler.
 
+## Notes on distributions
+
+The instructions are not meant for one distribution only. This table shows what has
+been tried, as a reference for contributors on other systems:
+
+| Distribution | Result | Linker used | Notes |
+| --- | --- | --- | --- |
+| CachyOS (Arch Linux) | The build completes, and the app runs on a Mac. | The distribution's LLD 23 is used. | Nothing else is needed. |
+| Fedora 45 | The build completes. | The distribution's LLD 23 is used. | Its Python 3.15 is too new for the source download, as described below. |
+| Rocky Linux 10 | The build completes. | The LLD from the Rust toolchain is used, because the distribution's LLD 22 is too old. | EPEL and CRB must be enabled. |
+| Rocky Linux 9 | The build does not work. | No linker is reached. | The compiler from the LLVM release needs a newer `libstdc++` than Rocky Linux 9 has. |
+
+The three builds that complete were `--fast` builds of 160.0.8195.44 for arm64. The
+Fedora and Rocky Linux builds were made in [Distrobox](https://distrobox.it)
+containers on the CachyOS host, from the images `registry.fedoraproject.org/fedora:latest`
+and `quay.io/rockylinux/rockylinux:10`. The times are in "Useful options" above.
+
+The `gsutil` that comes with Chromium's `depot_tools` accepts Python 3.9 to 3.14, so the
+source download fails on a distribution whose `python3` is newer. On Fedora 45, the
+build works with Python 3.14 first in `PATH`:
+
+```sh
+sudo dnf install python3.14
+mkdir -p ~/.local/opt/ucm-tools/pybin
+ln -s /usr/bin/python3.14 ~/.local/opt/ucm-tools/pybin/python3
+PATH=~/.local/opt/ucm-tools/pybin:$PATH ./build_linux.py arm64 --fast --sdk-tarball ~/macos-sdk-26.5.tar.xz
+```
+
+### Trying another distribution
+
+The setup is the same on any distribution: install the packages, run `setup_tools.py`,
+and run the build, as in "Steps". Only the package names differ.
+
+On a new distribution, missing packages show up in three places. `gn` fails to link
+without the static C++ library. `gn gen` stops with `Package '<name>' not found`, where
+the name is a `pkg-config` module. A compile step stops on a missing header. Headers
+can appear hours into the build, one at a time. To see all of them at once, run
+`ninja` with `-k 0`, which keeps going after a failure and lists every failed step at
+the end:
+
+```sh
+PATH=~/.local/opt/ucm-tools/npm/bin:$PATH ninja -k 0 -C build/src/out/Default chrome chromedriver
+```
+
+After installing what was missing, `./build_linux.py --resume` finishes the build.
+
 ## Updating patches on Linux
 
 The procedure is "Developer info → Updating" in the main README. Only step 2 differs:
@@ -188,7 +255,9 @@ None of these differences matter for a test build:
 - There is no Metal compiler on Linux, so ANGLE compiles its internal shaders at run
   time instead of shipping them precompiled[^5].
 - If the LLVM release's `lld` cannot start on the host distribution, because it needs
-  an old libicu, the distribution's `lld` of the same major version is used instead.
+  an old libicu, another `lld` of the same major version is used instead. The first
+  choice is the distribution's `lld`, and the second is the one that comes with the
+  Rust toolchain.
 - `bindgen` is built without two Linux-only downloads that
   `tools/rust/build_bindgen.py` makes. The first is `ncursesw`, which is blocked by
   domain substitution and not linked by LLVM 23 anyway, as
@@ -199,7 +268,10 @@ None of these differences matter for a test build:
 | Symptom | Fix |
 | --- | --- |
 | `gclient sync` fails with CIPD errors on the first clone. | The `prepare` stage retries the download once. If it fails again, run the stage again. It reuses the checkout. |
-| The build stops with `no LLD <n>.x was found in PATH`. | Install the distribution's `lld` with the same major version as in `downloads-linux-x86-64.ini`. |
+| The toolchain stage stops with `no LLD <n>.x was found`. | Install an `lld` with the same major version as in `downloads-linux-x86-64.ini`. |
+| The source download stops with `gsutil requires Python version 3.9-3.14`. | Put an older `python3` first in `PATH`, as described in "Notes on distributions". |
+| `gn` fails to link with `cannot find -lstdc++`. | Install the static C++ library (`libstdc++-static` on Fedora and Rocky Linux). |
+| `gn gen` stops with `Package '<name>' not found`, or a compile step stops on a missing system header such as `expat.h` or `gssapi.h`. | Install the development package of that library. |
 | A compile or link step gets killed. | The machine ran out of memory. Lower `-j`, add swap, or use `--fast`. |
 | `mig` or `migcom` is not found. | Run `./linux-cross/setup_tools.py`. |
 
