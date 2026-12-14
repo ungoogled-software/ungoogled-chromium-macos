@@ -1,0 +1,5 @@
+# Appended by build_linux.py --fast: a much quicker build for checking
+# that patches compile and the app launches. Not release-equivalent.
+use_thin_lto = false
+chrome_pgo_phase = 0
+symbol_level = 0

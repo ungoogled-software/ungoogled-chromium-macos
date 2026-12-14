@@ -6,7 +6,7 @@ set -eux
 # LLVM toolchains in the Chromium source tree, and installs them to the bin
 # directory of `rust_crubit_root` (see flags.macos.gn).
 
-_root_dir="$(dirname "$(greadlink -f "$0")")"
+_root_dir="$(dirname "$($(command -v greadlink || echo readlink) -f "$0")")"
 _src_dir="$_root_dir/build/src"
 _rust_dir="$_src_dir/third_party/rust-toolchain"
 _llvm_dir="$_src_dir/third_party/llvm-build/Release+Asserts"
@@ -17,9 +17,14 @@ _crubit_target_dir="$_src_dir/out/crubit"
 # cc_bindings_from_rs dynamically links librustc_driver and libLLVM, which are
 # located in rustc/lib of the Rust toolchain (i.e. ../../rustc/lib relative to
 # $_crubit_root/bin).
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  _rpath='@loader_path/../../rustc/lib'
+else
+  _rpath='$ORIGIN/../../rustc/lib'
+fi
 CARGO_HOME="$_crubit_target_dir/cargo_home" \
 RUSTC="$_rust_dir/bin/rustc" \
-RUSTFLAGS="-Clink-args=-Wl,-rpath,@loader_path/../../rustc/lib" \
+RUSTFLAGS="-Clink-args=-Wl,-rpath,$_rpath" \
   "$_rust_dir/bin/cargo" build --release --locked \
     -p cc_bindings_from_rs --bin cc_bindings_from_rs \
     --manifest-path "$_crubit_src/Cargo.toml" \
