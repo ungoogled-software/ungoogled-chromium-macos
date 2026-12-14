@@ -12,11 +12,15 @@ _main_repo="$_root_dir/ungoogled-chromium"
 
 # Clone to get the Chromium Source
 clone=true
+resume=false
 _sdk_path=""
-while getopts ':ds:h' OPTION; do
+while getopts ':drs:h' OPTION; do
   case "$OPTION" in
     d)
       clone=false
+      ;;
+    r)
+      resume=true
       ;;
     s)
       _sdk_path=$OPTARG
@@ -28,7 +32,10 @@ while getopts ':ds:h' OPTION; do
       ;;
     h)
       echo "Usage: $0 [-d] [-s SDK_PATH] [arm64|x86_64]"
+      echo "       $0 -r"
       echo "  -d             Reuse downloaded source archives"
+      echo "  -r             Resume a failed build: keep build/src, apply changes in the"
+      echo "                 flags files, then continue compiling and package"
       echo "  -s SDK_PATH    Use this macOS SDK for Chromium and bindgen (default: automatic)"
       exit 0
       ;;
@@ -40,6 +47,39 @@ while getopts ':ds:h' OPTION; do
 done
 
 shift "$(($OPTIND -1))"
+
+if $resume; then
+  # Continue in the existing build tree. The SDK and the architecture stay those
+  # of the run that configured it.
+  _gn_args="$_src_dir/out/Default/args.gn"
+  if [[ -n "$_sdk_path" || $# -gt 0 ]]; then
+    echo "-r takes no SDK path or architecture; it uses those of the configured build" >&2
+    exit 1
+  fi
+  if [[ ! -f "$_gn_args" || ! -x "$_src_dir/out/Default/gn" ]]; then
+    echo "Nothing to resume: run $0 without -r first" >&2
+    exit 1
+  fi
+  # Pick up changes in the flags files. args.gn is left alone when nothing
+  # changed, so that ninja does not regenerate its build files for nothing.
+  {
+    cat "$_main_repo/flags.gn" "$_root_dir/flags.macos.gn"
+    grep -E '^(mac_sdk_path|target_cpu) = ' "$_gn_args" || true
+  } > "$_gn_args.new"
+  if cmp -s "$_gn_args" "$_gn_args.new"; then
+    rm "$_gn_args.new"
+  else
+    mv "$_gn_args.new" "$_gn_args"
+  fi
+  if [[ -e "$_src_dir/out/Default/sdk/selected_macos_sdk" ]]; then
+    # The build was configured with -s; keep its environment.
+    export SDKROOT="$(greadlink -f "$_src_dir/out/Default/sdk/selected_macos_sdk")"
+  fi
+  cd "$_src_dir"
+  ninja -C out/Default chrome chromedriver
+  CHROMIUM_SRC_DIR="$_src_dir" "$_root_dir/sign_and_package_app.sh"
+  exit 0
+fi
 
 _arch=${1:-arm64}
 

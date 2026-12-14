@@ -158,6 +158,42 @@ still be set when creating a notarized package.
 * If the build fails while downloading the Chromium source code, it can be fixed by removing `build/downloads_cache` and re-running the build instructions.
 * If the build fails during source preparation or compilation, it can be fixed by removing `build/src` and re-running the build instructions.
 
+### Resuming a failed build
+
+Without options, `build.sh` always starts over: it deletes `build/src/out` and
+prepares the source again. When only the compilation failed, that is not needed. Fix
+the problem in `build/src` or in the flags files, then continue with:
+
+```sh
+./build.sh -r
+```
+
+`-r` keeps `build/src`, applies changes in `flags.gn` and `flags.macos.gn` to the
+build tree, runs `ninja` and packages the app. It takes no SDK path or architecture:
+both stay those of the run that configured the build. `MACOS_AD_HOC_SIGNING` and the
+signing variables work as usual.
+
+`ninja` only runs the steps that did not finish, plus those whose inputs or command
+line have changed:
+
+* **A changed source file**, for example to fix a patch: the files that use it are
+  compiled again. For a header that is included in many places this can be a large
+  part of the build. Put the same change into the patch as well, or the next full
+  build loses it.
+* **A changed GN flag**: change it in `flags.macos.gn`; `-r` copies it to
+  `build/src/out/Default/args.gn`, and `ninja` regenerates its build files on its
+  own. A flag that switches one feature only rebuilds the code that depends on it. A
+  flag that changes how everything is compiled, such as `use_thin_lto`, `symbol_level`
+  or `is_debug`, rebuilds almost everything.
+
+Start over with `./build.sh` without `-r` when:
+
+* the Chromium version or the `ungoogled-chromium` submodule changed;
+* the toolchain or the SDK changed (LLVM, Rust, Xcode), as `ninja` may not notice a
+  replaced compiler;
+* the pruning or domain substitution lists changed, or `build/src` no longer matches
+  the patches.
+
 ### Building on Linux
 
 A test build of the macOS app can also be made on a Linux x86-64 PC, to check that

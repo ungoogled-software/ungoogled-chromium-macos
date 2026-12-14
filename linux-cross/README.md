@@ -112,7 +112,8 @@ Pruning, patches, domain substitution and the GN flags are the same as in `build
   update also builds in that configuration before CI tries it.
 - **One stage at a time.** `./build_linux.py arm64 build` reruns only the compile.
   The stages are `prepare`, `toolchain`, `configure`, `build` and `package`. `prepare`
-  resets `build/src`, so `toolchain` must run again after it.
+  resets `build/src`, so `toolchain` must run again after it. The section "Resuming a failed
+  build" below describes how to continue after a failure.
 - **Less memory.** `-j4` lowers the number of parallel compile jobs from the default
   of 8. If the final link gets killed, rerun the `build` stage with it. `ninja`
   continues where it stopped.
@@ -130,6 +131,38 @@ command, from the source download to the tarball:
 The build ran all 69,360 steps in one pass, without a failure. The build tree took
 37 GB and the download cache 5 GB, so about 50 GB of free disk space are needed. A
 build with the release flags needs more time, memory and disk space.
+
+## Resuming a failed build
+
+A failed compile does not have to start again. Fix the problem in `build/src` or in
+the flags files, then continue with:
+
+```sh
+./build_linux.py --resume
+```
+
+`--resume` applies changes in the flags files to the build tree, then runs the `build`
+and `package` stages. The architecture and `--fast` are taken from the build tree, so a
+resumed build cannot switch either by accident. `ninja` only runs the steps that did
+not finish, plus those whose inputs or command line have changed:
+
+- **After a source file changed**, for example to fix a patch, the files that use it
+  are compiled again. The same change must also go into the patch.
+- **After a GN flag changed** in `flags.macos.gn` or `linux-cross/*.gn`, the amount of
+  work depends on the flag. A flag that switches one feature only rebuilds the code
+  that depends on it. A flag that changes how everything is compiled, such as
+  `use_thin_lto` or `symbol_level`, rebuilds almost everything.
+
+To switch between the fast profile and the release flags, run the stages directly:
+`./build_linux.py arm64 configure build package`, with or without `--fast`.
+
+In two cases the build starts from the beginning:
+
+- The `prepare` stage deletes `build/src/out` and resets the source. It is only needed
+  for a new Chromium version, or when `build/src` no longer matches the patches.
+- After the `toolchain` stage fetched a different LLVM, Rust or SDK version,
+  `build/src/out` should be deleted before running the `configure`, `build` and
+  `package` stages, because `ninja` may not notice a replaced compiler.
 
 ## Updating patches on Linux
 

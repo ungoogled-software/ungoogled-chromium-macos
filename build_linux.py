@@ -5,6 +5,7 @@ Does the same steps as build.sh, in stages that can be run one at a time:
 
     ./build_linux.py arm64 --sdk-tarball ~/macos-sdk-26.5.tar.xz
     ./build_linux.py arm64 build package
+    ./build_linux.py --resume
 
 Rerunning `prepare` resets build/src, so `toolchain` must run after it.
 See linux-cross/README.md.
@@ -29,6 +30,8 @@ MAIN_REPO = ROOT_DIR / "ungoogled-chromium"
 LINUX_CROSS = ROOT_DIR / "linux-cross"
 LOG_DIR = ROOT_DIR / "build" / "logs"
 SDK_ARGS = ROOT_DIR / "build" / "sdk-args.gn"
+GN_ARGS = OUT_DIR / "args.gn"
+FAST_ARGS = LINUX_CROSS / "args.fast.gn"
 LLVM_BIN = SRC_DIR / "third_party" / "llvm-build" / "Release+Asserts" / "bin"
 DEVTOOLS = SRC_DIR / "third_party" / "devtools-frontend" / "src"
 
@@ -182,16 +185,43 @@ def stage_toolchain(args):
     print(SDK_ARGS.read_text(), end="", flush=True)
 
 
-def stage_configure(args):
-    """GN args, the esbuild module, gn, bindgen, Crubit, gn gen."""
+def write_gn_args(args):
+    """Write out/Default/args.gn from the flags files.
+
+    The file is left alone when nothing changed, so that ninja does not
+    regenerate its build files for nothing.
+    """
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     parts = [MAIN_REPO / "flags.gn", ROOT_DIR / "flags.macos.gn",
              LINUX_CROSS / "args.linux-cross.gn", SDK_ARGS]
     if args.fast:
-        parts.append(LINUX_CROSS / "args.fast.gn")
+        parts.append(FAST_ARGS)
     target_cpu = "arm64" if args.arch == "arm64" else "x64"
-    (OUT_DIR / "args.gn").write_text(
-        "".join(p.read_text() for p in parts) + f'target_cpu = "{target_cpu}"\n')
+    text = "".join(p.read_text() for p in parts) + f'target_cpu = "{target_cpu}"\n'
+    if not GN_ARGS.is_file() or GN_ARGS.read_text() != text:
+        GN_ARGS.write_text(text)
+        print(f"Wrote {GN_ARGS}", flush=True)
+
+
+def resume_settings(args):
+    """For --resume: take the architecture and the profile from the configured
+    build tree, so that a resumed build does not switch either by accident."""
+    if not GN_ARGS.is_file() or not (OUT_DIR / "gn").is_file():
+        sys.exit("Nothing to resume: build/src/out/Default is not configured yet")
+    configured = GN_ARGS.read_text()
+    arch = "arm64" if 'target_cpu = "arm64"' in configured else "x86_64"
+    if args.arch not in (None, arch):
+        sys.exit(f"The build tree is configured for {arch}, not {args.arch}")
+    args.arch = arch
+    if FAST_ARGS.read_text().splitlines()[0] in configured:
+        args.fast = True
+    print(f"Resuming the {arch} build ({'fast profile' if args.fast else 'release flags'})",
+          flush=True)
+
+
+def stage_configure(args):
+    """GN args, the esbuild module, gn, bindgen, Crubit, gn gen."""
+    write_gn_args(args)
 
     # Same esbuild module step as build.sh, with the Linux esbuild.
     version = subprocess.run(["esbuild", "--version"], check=True, text=True,
@@ -241,7 +271,7 @@ def stage_package(args):
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("arch", nargs="?", default="arm64", choices=("arm64", "x86_64"),
+    parser.add_argument("arch", nargs="?", choices=("arm64", "x86_64"),
                         help="target architecture (default: arm64)")
     parser.add_argument("stages", nargs="*", metavar="stage",
                         help=f"stages to run, in the order given (default: all): {' '.join(STAGES)}")
@@ -254,6 +284,10 @@ def main():
     parser.add_argument("--fast", action="store_true", default=os.environ.get("UCM_FAST") == "1",
                         help="configure without ThinLTO, PGO and symbols, see "
                              "linux-cross/args.fast.gn (env: UCM_FAST=1)")
+    parser.add_argument("--resume", action="store_true",
+                        help="continue a failed build: apply changes in the flags files, "
+                             "then run the build and package stages; the architecture and "
+                             "--fast are taken from the configured build tree")
     args = parser.parse_args()
     for stage in args.stages:
         if stage not in STAGES:
@@ -264,7 +298,16 @@ def main():
     os.environ["UCM_TOOLS"] = str(TOOLS_DIR)
     os.environ["PATH"] = f"{TOOLS_DIR / 'npm/bin'}{os.pathsep}{os.environ['PATH']}"
 
-    for stage in args.stages or STAGES:
+    stages = args.stages or STAGES
+    if args.resume:
+        if args.stages:
+            parser.error("--resume cannot be combined with stages")
+        resume_settings(args)
+        write_gn_args(args)
+        stages = ("build", "package")
+    args.arch = args.arch or "arm64"
+
+    for stage in stages:
         print(f"=== {stage} ===", flush=True)
         globals()[f"stage_{stage}"](args)
 
