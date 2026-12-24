@@ -75,7 +75,7 @@ Note that these sponsorship accounts are under the name of `Qubik65536`. All spo
 1. Install Python 3 via Homebrew: `brew install python@3.13` (Python 3.13 or earlier required for the depot_tools)
 2. Install `PySocks` and `httplib2` via `pip3`: `pip3 install PySocks httplib2`, note that you might need to use `--break-system-packages` if you don't want to use a dedicated Python environment for building Ungoogled-Chromium.
 3. Install Metal toolchain: `xcodebuild -downloadComponent MetalToolchain`
-4. Install Ninja via Homebrew: `brew install ninja`
+4. Install Ninja and CMake via Homebrew: `brew install ninja cmake`
 5. Install GNU coreutils and readline via Homebrew: `brew install coreutils readline`
 6. Unlink binutils to use the one provided with Xcode: `brew unlink binutils`
 7. Install Node.js via Homebrew: `brew install node`
@@ -195,6 +195,7 @@ still be set when creating a notarized package.
        2. Extract the archive.
        3. Adapt the content of `patches/ungoogled-chromium/macos/fix-build-with-rust.patch` with the output of `rustc/bin/rustc -V | tr -dc '[:alnum:]'`
     4. Check the `CRUBIT_REVISION` constant in file `src/tools/rust/update_rust.py` and adapt the version and `sha512` of the `[crubit]` sections in `downloads-{arm64,x86-64}.ini` accordingly.
+        * Crubit's `rs_bindings_from_cc` is built against the LLVM toolchain from `downloads-{arm64,x86-64}.ini`, while Crubit follows the Clang API of LLVM's main branch. `build_crubit.patch` adapts the Crubit sources to that LLVM release, and may need to be adjusted when Crubit or LLVM is bumped.
 4. Switch to src directory
 
     ```sh

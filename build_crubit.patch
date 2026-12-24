@@ -1,0 +1,101 @@
+--- a/rs_bindings_from_cc/cmdline.h
++++ b/rs_bindings_from_cc/cmdline.h
+@@ -50,7 +50,7 @@
+   bool check_importer_invariants = false;
+ 
+   std::vector<HeaderName> public_headers;
+-  llvm::DenseMap<HeaderName, BazelLabel> headers_to_targets;
++  llvm::DenseMap<HeaderName, BazelLabel> headers_to_targets{};
+ 
+   std::vector<std::string> extra_rs_srcs;
+   std::vector<std::string> extra_cpp_srcs;
+@@ -60,9 +60,9 @@
+   std::vector<std::string> srcs_to_scan_for_instantiations;
+   std::string instantiations_out;
+ 
+-  llvm::DenseMap<BazelLabel, llvm::StringSet<>> target_to_features;
++  llvm::DenseMap<BazelLabel, llvm::StringSet<>> target_to_features{};
+ 
+-  llvm::DenseMap<BazelLabel, std::string> target_to_crate_name;
++  llvm::DenseMap<BazelLabel, std::string> target_to_crate_name{};
+ 
+   std::optional<std::vector<std::string>> do_not_bind_allowlist;
+ 
+--- a/rs_bindings_from_cc/generate_bindings_and_metadata.h
++++ b/rs_bindings_from_cc/generate_bindings_and_metadata.h
+@@ -39,7 +39,8 @@
+ llvm::Expected<BindingsAndMetadata> GenerateBindingsAndMetadata(
+     Cmdline& cmdline, std::vector<std::string> clang_args,
+     llvm::DenseMap<HeaderName, std::string>
+-        virtual_headers_contents_for_testing = {});
++        virtual_headers_contents_for_testing =
++            llvm::DenseMap<HeaderName, std::string>());
+ 
+ }  // namespace crubit
+ 
+--- a/rs_bindings_from_cc/importer.cc
++++ b/rs_bindings_from_cc/importer.cc
+@@ -1568,7 +1568,7 @@
+         ctx_.getLangOpts().CommentOpts;
+     std::optional<llvm::MemoryBufferRef> buffer = sm.getBufferOrNone(file);
+     if (buffer.has_value() &&
+-        (comment_options.RetainCommentsFromSystemHeaders ||
++        (ctx_.getLangOpts().RetainCommentsFromSystemHeaders ||
+          !IsInSystemHeader(sm.getLocForStartOfFile(file)))) {
+       clang::Lexer lexer(file, *buffer, sm, ctx_.getLangOpts());
+       lexer.SetCommentRetentionState(true);
+--- a/rs_bindings_from_cc/importers/function.cc
++++ b/rs_bindings_from_cc/importers/function.cc
+@@ -397,7 +397,7 @@
+   // through a thunk. Bindings are generated with the same compiler flags as the
+   // C++ code (in particular `-fexperimental-pointer-field-protection-abi`), so
+   // this matches the layout that C++ uses.
+-  if (clang::ASTContext::isPFPField(field_decl)) {
++  if (field_decl->getASTContext().isPFPField(field_decl)) {
+     return std::nullopt;
+   }
+   CcType type = ictx.ConvertQualType(field_decl->getType(),
+@@ -481,7 +481,7 @@
+     }
+   }
+   for (const clang::FieldDecl* field : record_decl.fields()) {
+-    if (clang::ASTContext::isPFPField(field) ||
++    if (field->getASTContext().isPFPField(field) ||
+         !ZeroInitIsAllZeroBytes(ast_context, field->getType())) {
+       return false;
+     }
+--- a/rs_bindings_from_cc/ir_from_cc.h
++++ b/rs_bindings_from_cc/ir_from_cc.h
+@@ -31,17 +31,16 @@
+   llvm::StringRef extra_source_code_for_testing = "";
+   BazelLabel current_target = BazelLabel{"//test:testing_target"};
+   llvm::ArrayRef<HeaderName> public_headers = {};
+-  llvm::DenseMap<HeaderName, std::string> virtual_headers_contents_for_testing =
+-      {};
+-  llvm::DenseMap<HeaderName, BazelLabel> headers_to_targets = {};
++  llvm::DenseMap<HeaderName, std::string> virtual_headers_contents_for_testing{};
++  llvm::DenseMap<HeaderName, BazelLabel> headers_to_targets{};
+   llvm::ArrayRef<std::string> extra_rs_srcs = {};
+   llvm::ArrayRef<std::string> extra_cpp_srcs = {};
+   llvm::ArrayRef<std::string> reexported_namespaces = {};
+   llvm::ArrayRef<std::string> unstable_rust_features = {};
+   llvm::ArrayRef<llvm::StringRef> clang_args = {};
+   llvm::ArrayRef<std::string> extra_instantiations = {};
+-  llvm::DenseMap<BazelLabel, llvm::StringSet<>> crubit_features = {};
+-  llvm::DenseMap<BazelLabel, std::string> crate_names = {};
++  llvm::DenseMap<BazelLabel, llvm::StringSet<>> crubit_features{};
++  llvm::DenseMap<BazelLabel, std::string> crate_names{};
+   llvm::StringRef driver_path = "rs_bindings_from_cc_driver";
+ 
+   // Note: an empty allowlist disables the allowlist, allowing usage of
+--- a/rs_bindings_from_cc/macro_constants.cc
++++ b/rs_bindings_from_cc/macro_constants.cc
+@@ -355,7 +355,7 @@
+     // isn't, although Clang can fold it as an extension. NaN results aren't
+     // constant expressions either.
+     clang::APValue value;
+-    if (!expr->isCXX11ConstantExpr(ast_context, value) ||
++    if (!expr->isCXX11ConstantExpr(ast_context, &value) ||
+         !(value.isInt() || value.isFloat())) {
+       return FormattedError::Formatv(
+           "the macro is not a C++ constant expression: {0}",
