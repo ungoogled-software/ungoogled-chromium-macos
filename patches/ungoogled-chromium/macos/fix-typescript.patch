@@ -25,12 +25,12 @@
      else:
 --- a/ui/webui/webui_features.gni
 +++ b/ui/webui/webui_features.gni
-@@ -33,7 +33,7 @@ declare_args() {
+@@ -34,7 +34,7 @@ declare_args() {
  
    # Enable the native TypeScript compiler (tsgo) instead of the JS-based one.
    # TODO(crbug.com/423789047): Remove this flag once fully committed to v7.
 -  use_typescript_go = true
 +  use_typescript_go = false
+ }
  
-   # Enable the WebUI tab strip new tab button
-   # (chrome://tabstrip-ntb.top-chrome).
+ if (enable_cast_receiver || is_cast_android || is_castos) {

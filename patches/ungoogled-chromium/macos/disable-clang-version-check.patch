@@ -1,6 +1,6 @@
 --- a/build/config/compiler/BUILD.gn
 +++ b/build/config/compiler/BUILD.gn
-@@ -1486,8 +1486,7 @@ config("compiler_deterministic") {
+@@ -1567,8 +1567,7 @@ config("compiler_deterministic") {
  }
  
  config("clang_revision") {
@@ -12,7 +12,7 @@
        _head_revision_stamp_path = "//third_party/llvm-build/force_head_revision"
 --- a/build/toolchain/toolchain.gni
 +++ b/build/toolchain/toolchain.gni
-@@ -41,7 +41,7 @@ declare_args() {
+@@ -45,7 +45,7 @@ declare_args() {
  }
  
  declare_args() {
