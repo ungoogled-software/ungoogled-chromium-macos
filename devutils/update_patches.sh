@@ -1,6 +1,6 @@
 #!/bin/bash -eux
 
-PLATFORM_ROOT=$(dirname $(dirname $(greadlink -f ${BASH_SOURCE[0]})))
+PLATFORM_ROOT=$(dirname $(dirname $($(command -v greadlink || echo readlink) -f ${BASH_SOURCE[0]})))
 UNGOOGLED_REPO=$PLATFORM_ROOT/ungoogled-chromium
 
 _command=$1

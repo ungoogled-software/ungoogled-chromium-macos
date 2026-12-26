@@ -75,7 +75,7 @@ Note that these sponsorship accounts are under the name of `Qubik65536`. All spo
 1. Install Python 3 via Homebrew: `brew install python@3.13` (Python 3.13 or earlier required for the depot_tools)
 2. Install `PySocks` and `httplib2` via `pip3`: `pip3 install PySocks httplib2`, note that you might need to use `--break-system-packages` if you don't want to use a dedicated Python environment for building Ungoogled-Chromium.
 3. Install Metal toolchain: `xcodebuild -downloadComponent MetalToolchain`
-4. Install Ninja via Homebrew: `brew install ninja`
+4. Install Ninja and CMake via Homebrew: `brew install ninja cmake`
 5. Install GNU coreutils and readline via Homebrew: `brew install coreutils readline`
 6. Unlink binutils to use the one provided with Xcode: `brew unlink binutils`
 7. Install Node.js via Homebrew: `brew install node`
@@ -158,6 +158,54 @@ still be set when creating a notarized package.
 * If the build fails while downloading the Chromium source code, it can be fixed by removing `build/downloads_cache` and re-running the build instructions.
 * If the build fails during source preparation or compilation, it can be fixed by removing `build/src` and re-running the build instructions.
 
+### Resuming a failed build
+
+Without options, `build.sh` always starts over: it deletes `build/src/out` and
+prepares the source again. When only the compilation failed, that is not needed. Fix
+the problem in `build/src` or in the flags files, then continue with:
+
+```sh
+./build.sh -r
+```
+
+`-r` keeps `build/src`, applies changes in `flags.gn` and `flags.macos.gn` to the
+build tree, runs `ninja` and packages the app. It takes no SDK path or architecture:
+both stay those of the run that configured the build. `MACOS_AD_HOC_SIGNING` and the
+signing variables work as usual.
+
+`ninja` only runs the steps that did not finish, plus those whose inputs or command
+line have changed:
+
+* **A changed source file**, for example to fix a patch: the files that use it are
+  compiled again. For a header that is included in many places this can be a large
+  part of the build. Put the same change into the patch as well, or the next full
+  build loses it.
+* **A changed GN flag**: change it in `flags.macos.gn`; `-r` copies it to
+  `build/src/out/Default/args.gn`, and `ninja` regenerates its build files on its
+  own. A flag that switches one feature only rebuilds the code that depends on it. A
+  flag that changes how everything is compiled, such as `use_thin_lto`, `symbol_level`
+  or `is_debug`, rebuilds almost everything.
+
+Start over with `./build.sh` without `-r` when:
+
+* the Chromium version or the `ungoogled-chromium` submodule changed;
+* the toolchain or the SDK changed (LLVM, Rust, Xcode), as `ninja` may not notice a
+  replaced compiler;
+* the pruning or domain substitution lists changed, or `build/src` no longer matches
+  the patches.
+
+### Building on Linux
+
+A test build of the macOS app can also be made on a Linux x86-64 PC, to check that
+patches apply and compile without keeping a Mac busy for hours. It does not replace
+the release build. After the setup, a build is started with:
+
+```sh
+./build_linux.py arm64 --fast --sdk-tarball ~/macos-sdk-26.5.tar.xz
+```
+
+[linux-cross/README.md](linux-cross/README.md) describes the setup and how it works.
+
 ## Developer info
 
 ### Updating
@@ -181,6 +229,9 @@ still be set when creating a notarized package.
     resources. Use `-g` or `-p` to run only the generic or platform-specific
     phase, respectively.
 
+    On Linux, use `./retrieve_and_unpack_resource.py -g arm64`; the rest of this
+    guide works unchanged (see [linux-cross/README.md](linux-cross/README.md)).
+
 3. Update Rust toolchain (if necessary)
     1. Check the `RUST_REVISION` constant in file `src/tools/rust/update_rust.py` in build root.
         * As an example, the revision as of writing this guide is `22be76b7e259f27bf3e55eb931f354cd8b69d55f`.
@@ -195,6 +246,7 @@ still be set when creating a notarized package.
        2. Extract the archive.
        3. Adapt the content of `patches/ungoogled-chromium/macos/fix-build-with-rust.patch` with the output of `rustc/bin/rustc -V | tr -dc '[:alnum:]'`
     4. Check the `CRUBIT_REVISION` constant in file `src/tools/rust/update_rust.py` and adapt the version and `sha512` of the `[crubit]` sections in `downloads-{arm64,x86-64}.ini` accordingly.
+        * Crubit's `rs_bindings_from_cc` is built against the LLVM toolchain from `downloads-{arm64,x86-64}.ini`, while Crubit follows the Clang API of LLVM's main branch. `build_crubit.patch` adapts the Crubit sources to that LLVM release, and may need to be adjusted when Crubit or LLVM is bumped.
 4. Switch to src directory
 
     ```sh

@@ -11,7 +11,7 @@
  }
 --- a/third_party/devtools-frontend/src/scripts/build/esbuild.js
 +++ b/third_party/devtools-frontend/src/scripts/build/esbuild.js
-@@ -20,9 +20,10 @@ process.env.GODEBUG = 'asyncpreemptoff=1
+@@ -26,9 +26,10 @@ process.env.GODEBUG = 'asyncpreemptoff=1
  // esbuild module uses binary in this path.
  const binaryName = os.type() === 'Windows_NT' ? 'esbuild.exe' : 'esbuild';
  process.env.ESBUILD_BINARY_PATH = path.join(
@@ -38,7 +38,7 @@
      } else {
 --- a/third_party/devtools-frontend/src/scripts/devtools_paths.py
 +++ b/third_party/devtools-frontend/src/scripts/devtools_paths.py
-@@ -55,7 +55,7 @@ def node_modules_path():
+@@ -50,7 +50,7 @@ def node_modules_path():
  
  
  def esbuild_path():
