@@ -44,13 +44,21 @@ if ! patch -d "$_crubit_src" -p1 -R -s -f --dry-run < "$_root_dir/build_crubit.p
   patch -d "$_crubit_src" -p1 < "$_root_dir/build_crubit.patch"
 fi
 _crubit_cmake_dir="$_crubit_target_dir/cmake"
+# On macOS, the C++ standard library headers of the LLVM toolchain are newer
+# than the system's libc++ that the tool links against, so the headers of the
+# SDK are used instead. build_crubit.patch passes these flags on to Cargo.
+_crubit_cxx_flags=""
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  _crubit_cxx_flags="-stdlib++-isystem $(xcrun --show-sdk-path)/usr/include/c++/v1"
+fi
 CC="$_llvm_dir/bin/clang" \
 CXX="$_llvm_dir/bin/clang++" \
   cmake -G Ninja \
     -S "$_crubit_src/cmake/rs_bindings_from_cc" \
     -B "$_crubit_cmake_dir" \
     -DCRUBIT_LLVM_ROOT="$_llvm_dir" \
-    -DCRUBIT_CARGO="$_rust_dir/bin/cargo"
+    -DCRUBIT_CARGO="$_rust_dir/bin/cargo" \
+    -DCMAKE_CXX_FLAGS="$_crubit_cxx_flags"
 CARGO_HOME="$_crubit_target_dir/cargo_home" \
 RUSTC="$_rust_dir/bin/rustc" \
   cmake --build "$_crubit_cmake_dir"

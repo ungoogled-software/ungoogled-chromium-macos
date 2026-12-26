@@ -1,3 +1,14 @@
+--- a/cmake/rs_bindings_from_cc/cargo_env.cmake
++++ b/cmake/rs_bindings_from_cc/cargo_env.cmake
+@@ -131,7 +131,7 @@
+   _crubit_encode_rustflags(rustflags ${system_library_flags} ${toolchain_flags})
+   _crubit_cargo_lockfile(lockfile)
+ 
+-  set(cxxflags "-DCRUBIT_LLVM_DEV_DATE=${llvm_dev_date}")
++  string(STRIP "${CMAKE_CXX_FLAGS} -DCRUBIT_LLVM_DEV_DATE=${llvm_dev_date}" cxxflags)
+   if(llvm_stdlib_flag)
+     set(cxxflags "${llvm_stdlib_flag} ${cxxflags}")
+   endif()
 --- a/rs_bindings_from_cc/cmdline.h
 +++ b/rs_bindings_from_cc/cmdline.h
 @@ -50,7 +50,7 @@
